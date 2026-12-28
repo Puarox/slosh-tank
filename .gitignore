@@ -1,0 +1,13 @@
+# Build outputs and local binaries
+build/
+*.exe
+*.pdb
+*.obj
+
+# Scratch experiments, traces and session captures
+scratch/
+
+# Zig caches
+.zig-cache/
+zig-cache/
+zig-out/
