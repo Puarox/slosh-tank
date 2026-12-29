@@ -19,7 +19,7 @@ struct HudInput {
     int columns = 120;
     int fps = 60;
     int particles = 0;
-    int fishCount = 0;
+    int naiwaCount = 0;
     float shakeX = 0.0f;
     float shakeY = 0.0f;
     float flowSpeed = 0.0f;

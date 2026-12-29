@@ -1,6 +1,6 @@
 #include "tank_renderer.hpp"
 
-#include "fish_renderer.hpp"
+#include "naiwa_renderer.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -235,7 +235,7 @@ void TankRenderer::configure(int cols, int tankRows) {
     }
 }
 
-void TankRenderer::render(const FluidSim& sim, const FishSchool& fish, double timeSeconds,
+void TankRenderer::render(const FluidSim& sim, const NaiwaSchool& naiwas, double timeSeconds,
                           bool paused, std::vector<TankCell>& outCells) const {
     const int nativeW = geometry_.cols;
     const int nativeH = geometry_.pixelHeight;
@@ -374,9 +374,10 @@ void TankRenderer::render(const FluidSim& sim, const FishSchool& fish, double ti
         }
     }
 
-    // Fish live under the surface: only paint them where there is liquid, then
-    // let glass sheen and pause dimming sit on top of the complete scene.
-    renderFishSprites(fish, geometry_, kSuperSample, waterCover_, pixels_);
+    // Naiwas live under the surface: paint their crisp pixel art only where
+    // there is liquid, then let glass sheen and pause dimming sit on top of
+    // the complete scene.
+    renderNaiwaSprites(naiwas, geometry_, kSuperSample, waterCover_, pixels_);
 
     // Glass reflection and pause veiling sit above the liquid, below the frame.
     for (int y = 0; y < h; ++y) {

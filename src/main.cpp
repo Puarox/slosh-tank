@@ -6,7 +6,7 @@
 #endif
 
 #include "hud.hpp"
-#include "fish.hpp"
+#include "naiwa.hpp"
 #include "simulation.hpp"
 #include "tank_renderer.hpp"
 #include "terminal.hpp"
@@ -43,7 +43,7 @@ constexpr double kNoticeSeconds = 2.6;
 
 using slosh::Color;
 using slosh::ColorMode;
-using slosh::FishSchool;
+using slosh::NaiwaSchool;
 using slosh::FluidSim;
 using slosh::FluidTuning;
 using slosh::FramePainter;
@@ -78,10 +78,11 @@ void writeErr(std::string_view text) {
     std::fflush(stderr);
 }
 
-const char* kHelp = R"(SLOSH — 晃动水槽，水里还有鱼
+const char* kHelp = R"(SLOSH — 晃动水槽，水里住着像素奶娃
 在命令行里运行的真实二维物理水体。水槽固定在终端窗口上；
 拖动窗口标题栏晃动，惯性力会真实地推动每一颗水粒子。
-金鱼、神仙鱼和霓虹灯鱼在真正的水里游动，也会被水波带着晃荡。
+金黄梨形、奶油色大肚皮、深棕色小手的像素奶娃住在真正的水里，
+会自己漂游，也会被水波带着晃荡。
 
 用法
   slosh.exe [选项]
@@ -90,16 +91,16 @@ const char* kHelp = R"(SLOSH — 晃动水槽，水里还有鱼
   1. 直接运行 slosh.exe，等水槽出现。
   2. 按住终端窗口的标题栏，左右（也可以上下）晃动并突然停下。
   3. 水会撞向一侧槽壁、溅起、回卷，再慢慢平静下来。
-  4. 看看鱼群：它们会自己游动和偶尔冲刺；晃动时被水流推着走，
-     水退开后又会游回水里。按 F 可以把鱼捞走或重新放进去。
+  4. 看看奶娃：它们会自己漂游、偶尔轻轻加速；晃动时被水流推着走，
+     水退开后又会游回水里。按 N 可以把奶娃捞走或重新放进去。
   程序每约 1 ms 读取一次真实窗口左上角的位置，换算成窗口加速度，
   再作为惯性力送入 240 Hz 的位置约束流体（PBF）求解器。
   水槽不会被直接“推动”——运动完全由惯性产生。
 
 按键
   [空格]   轻推水体一次（左右方向交替；与窗口晃动无关的辅助操作）
-  [F]      放鱼 / 捞鱼（默认水槽里有鱼）
-  [R]      重新注水并让鱼群回到水中
+  [N]      放奶娃 / 捞奶娃（默认水槽里有奶娃）
+  [R]      重新注水并让奶娃回到水中
   [P]      暂停 / 继续
   [Q] Esc  退出
   也可按 Ctrl+C 正常退出并恢复终端。
@@ -107,7 +108,7 @@ const char* kHelp = R"(SLOSH — 晃动水槽，水里还有鱼
 选项
   --fps N         渲染帧率，20 到 60，默认 60（物理始终 240 Hz）
   --particles N   目标粒子数，300 到 2200；默认按水槽面积自动选择
-  --fish N        鱼的数量，0 到 24；默认按水槽宽度自动选择（0 条表示空缸）
+  --naiwa N       奶娃的数量，0 到 16；默认按水槽宽度自动选择（0 只表示空缸）
   --color MODE    24 = 24 位真彩色（默认），256 = 256 色回退
   --demo          不读取窗口，改为自动施加 8 秒周期的规则惯性力
   --diagnose      打印窗口传感器诊断并采样 2.5 秒（可在此时拖动窗口）
@@ -124,12 +125,12 @@ const char* kHelp = R"(SLOSH — 晃动水槽，水里还有鱼
   * 调整窗口大小会重置水体；这是有意的，避免槽壁几何突变撕裂流体。
 )";
 
-const char* kVersion = "SLOSH 1.1.0\n";
+const char* kVersion = "SLOSH 1.2.0\n";
 
 struct Options {
     int fps = 60;
     int particles = 0;  // 0 = automatic
-    int fish = -1;      // -1 = automatic by width; 0 = empty tank
+    int naiwa = -1;     // -1 = automatic by width; 0 = empty tank
     ColorMode color = ColorMode::TrueColor;
     bool demo = false;
     bool diagnose = false;
@@ -177,13 +178,13 @@ Options parseOptions(int argc, char** argv) {
                 options.error = "--particles must be between 300 and 2200";
                 return options;
             }
-        } else if (arg == "--fish") {
-            if (i + 1 >= argc || !parseInteger(argv[++i], options.fish)) {
-                options.error = "--fish needs an integer between 0 and 24";
+        } else if (arg == "--naiwa") {
+            if (i + 1 >= argc || !parseInteger(argv[++i], options.naiwa)) {
+                options.error = "--naiwa needs an integer between 0 and 16";
                 return options;
             }
-            if (options.fish < 0 || options.fish > 24) {
-                options.error = "--fish must be between 0 and 24";
+            if (options.naiwa < 0 || options.naiwa > 16) {
+                options.error = "--naiwa must be between 0 and 16";
                 return options;
             }
         } else if (arg == "--color") {
@@ -363,7 +364,7 @@ int main(int argc, char** argv) {
     FramePainter painter(terminal);
     TankRenderer renderer;
     FluidSim sim;
-    FishSchool fish;
+    NaiwaSchool naiwas;
     WindowSensor sensor;
     bool sensorStarted = false;
     std::vector<TankCell> tankCells;
@@ -373,9 +374,9 @@ int main(int argc, char** argv) {
     int seenColumns = -1, seenRows = -1;
     int tankRows = 0;
     int targetParticles = 0;
-    int autoFishCount = 8;
-    int targetFishCount = 0;
-    bool fishEnabled = options.fish != 0;
+    int autoNaiwaCount = 4;
+    int targetNaiwaCount = 0;
+    bool naiwaEnabled = options.naiwa != 0;
     TankGeometry geometry = slosh::makeTankGeometry(kMinColumns, kMinRows - 4);
     bool ready = false;
     bool tooSmall = false;
@@ -427,10 +428,10 @@ int main(int argc, char** argv) {
         if (settle) {
             for (int i = 0; i < 180; ++i) sim.step(kDt, {0.0f, -kGravity});
         }
-        if (fishEnabled && targetFishCount > 0) {
-            fish.reset(sim, targetFishCount, kSeed);
+        if (naiwaEnabled && targetNaiwaCount > 0) {
+            naiwas.reset(sim, targetNaiwaCount, kSeed);
         } else {
-            fish.clear();
+            naiwas.clear();
         }
         accumulator = 0.0;
         demoTime = 0.0;
@@ -438,8 +439,8 @@ int main(int argc, char** argv) {
         paused = false;
         nudgeDirection = 1;
         if (announce) {
-            if (fish.count() > 0) {
-                showNotice(L"水槽已重新注水，鱼群也回来了，拖动标题栏试试", kNoticeSeconds);
+            if (naiwas.count() > 0) {
+                showNotice(L"水槽已重新注水，奶娃们也回来了，拖动标题栏试试", kNoticeSeconds);
             } else {
                 showNotice(L"水槽已重新注水，拖动标题栏试试", kNoticeSeconds);
             }
@@ -458,11 +459,13 @@ int main(int argc, char** argv) {
             desired = static_cast<int>(std::lround(static_cast<double>(columns) * tankRows * 0.36));
         }
         targetParticles = std::clamp(desired, 300, 2200);
-        autoFishCount = std::clamp(static_cast<int>(std::lround(columns / 15.0)), 5, 14);
-        if (fishEnabled) {
-            targetFishCount = options.fish > 0 ? options.fish : autoFishCount;
+        // Naiwas are rounder and wider than the old swimmers, so fewer fit
+        // comfortably across a tank while each one stays crisply readable.
+        autoNaiwaCount = std::clamp(static_cast<int>(std::lround(columns / 30.0)), 3, 8);
+        if (naiwaEnabled) {
+            targetNaiwaCount = options.naiwa > 0 ? options.naiwa : autoNaiwaCount;
         } else {
-            targetFishCount = 0;
+            targetNaiwaCount = 0;
         }
         resetWater(true, false);
         if (!sensorStarted) {
@@ -489,7 +492,7 @@ int main(int argc, char** argv) {
         fpsFrames = 0;
         fpsDisplay = options.fps;
         if (userResize) {
-            showNotice(fish.count() > 0 ? L"窗口尺寸已改变，水槽与鱼群重新安置"
+            showNotice(naiwas.count() > 0 ? L"窗口尺寸已改变，水槽与奶娃重新安置"
                                        : L"窗口尺寸已改变，水槽重新注水",
                        kNoticeSeconds);
         } else if (!options.demo && !sensor.read().found) {
@@ -565,18 +568,18 @@ int main(int argc, char** argv) {
                     showNotice(L"已暂停，按 P 继续", 1.5);
                 }
                 break;
-            } else if (vk == 'F') {
-                fishEnabled = !fishEnabled;
-                if (fishEnabled) {
-                    targetFishCount = options.fish > 0 ? options.fish : autoFishCount;
-                    fish.reset(sim, targetFishCount, kSeed);
-                    showNotice(L"放进了 " + std::to_wstring(fish.count()) +
-                                   L" 条鱼，晃一晃看它们游",
+            } else if (vk == 'N') {
+                naiwaEnabled = !naiwaEnabled;
+                if (naiwaEnabled) {
+                    targetNaiwaCount = options.naiwa > 0 ? options.naiwa : autoNaiwaCount;
+                    naiwas.reset(sim, targetNaiwaCount, kSeed);
+                    showNotice(L"放进了 " + std::to_wstring(naiwas.count()) +
+                                   L" 只奶娃，晃一晃看它们漂",
                                3.0);
                 } else {
-                    targetFishCount = 0;
-                    fish.clear();
-                    showNotice(L"已把鱼捞走，再按 F 放回去", 2.2);
+                    targetNaiwaCount = 0;
+                    naiwas.clear();
+                    showNotice(L"已把奶娃捞走，再按 N 放回去", 2.2);
                 }
                 break;
             }
@@ -613,8 +616,8 @@ int main(int argc, char** argv) {
                 }
                 const slosh::Vec2 effectiveAcceleration{effectiveX, effectiveY};
                 sim.step(kDt, effectiveAcceleration);
-                if (fishEnabled && fish.count() > 0) {
-                    fish.step(kDt, sim, effectiveAcceleration);
+                if (naiwaEnabled && naiwas.count() > 0) {
+                    naiwas.step(kDt, sim, effectiveAcceleration);
                 }
                 accumulator -= static_cast<double>(kDt);
                 if (options.demo) demoTime += static_cast<double>(kDt);
@@ -626,9 +629,9 @@ int main(int argc, char** argv) {
                 resetWater(true, false);
                 showNotice(L"数值异常，已自动重新注水", 3.0);
                 frameDt = 0.0;
-            } else if (fishEnabled && fish.count() > 0 && !fish.healthy()) {
-                fish.reset(sim, targetFishCount, kSeed);
-                showNotice(L"鱼群已重新聚拢，继续游动", 2.0);
+            } else if (naiwaEnabled && naiwas.count() > 0 && !naiwas.healthy()) {
+                naiwas.reset(sim, targetNaiwaCount, kSeed);
+                showNotice(L"奶娃们已重新聚拢，继续漂游", 2.0);
             }
         }
 
@@ -665,7 +668,7 @@ int main(int argc, char** argv) {
         hud.columns = columns;
         hud.fps = fpsDisplay;
         hud.particles = sim.particleCount();
-        hud.fishCount = fish.count();
+        hud.naiwaCount = naiwas.count();
         hud.shakeX = displayShakeX;
         hud.shakeY = displayShakeY;
         hud.flowSpeed = sim.stats().rmsSpeed;
@@ -683,7 +686,7 @@ int main(int argc, char** argv) {
         }
         const HudFrame hudFrame = slosh::buildHud(hud);
 
-        renderer.render(sim, fish, sim.simulationTime(), paused, tankCells);
+        renderer.render(sim, naiwas, sim.simulationTime(), paused, tankCells);
         painter.beginFrame();
         painter.drawTank(kHeaderRows, tankCells, columns, tankRows);
         painter.drawHudLine(0, hudFrame.headerTop, hudFrame.headerTopBg, columns);
