@@ -490,6 +490,30 @@ FluidStats FluidSim::stats() const {
     return s;
 }
 
+FluidProbe FluidSim::probe(Vec2 position) const {
+    FluidProbe result;
+    if (particles_.empty() || !position.finite() || restDensity_ <= 0.0f) return result;
+    float weightedVelocityX = 0.0f;
+    float weightedVelocityY = 0.0f;
+    for (const Particle& p : particles_) {
+        const Vec2 d = p.pos - position;
+        const float r2 = d.lengthSquared();
+        if (r2 >= h2_) continue;
+        const float w = poly6(r2);
+        result.occupancy += w;
+        weightedVelocityX += w * p.vel.x;
+        weightedVelocityY += w * p.vel.y;
+    }
+    if (result.occupancy > 0.0f) {
+        result.flow = {weightedVelocityX / result.occupancy,
+                       weightedVelocityY / result.occupancy};
+    }
+    result.occupancy /= restDensity_;
+    if (!std::isfinite(result.occupancy)) result.occupancy = 0.0f;
+    if (!result.flow.finite()) result.flow = {};
+    return result;
+}
+
 bool FluidSim::healthy() const {
     return finite_ && stats().finite;
 }

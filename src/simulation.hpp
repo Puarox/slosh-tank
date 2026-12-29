@@ -46,6 +46,14 @@ struct FluidTuning {
     float contactRelaxation = 0.8f;      // Fraction of overlap corrected per pass.
 };
 
+// Local kernel estimate of the liquid around a world-space point. occupancy is
+// the PBF density divided by the rest density: roughly 1 deep inside the water,
+// falls to 0 in air. flow is the density-weighted particle velocity (m/s).
+struct FluidProbe {
+    float occupancy = 0.0f;
+    Vec2 flow;
+};
+
 // A 2-D Position Based Fluids (PBF) solver.
 //
 // World units are metres, +X points right and +Y points up. The solver runs in
@@ -87,6 +95,7 @@ public:
     [[nodiscard]] const std::vector<Particle>& particles() const { return particles_; }
     [[nodiscard]] FluidStats stats() const;
     [[nodiscard]] bool healthy() const;
+    [[nodiscard]] FluidProbe probe(Vec2 position) const;
 
 private:
     void buildGrid(const std::vector<Vec2>& positions);

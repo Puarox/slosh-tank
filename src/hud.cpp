@@ -193,15 +193,24 @@ HudFrame buildHud(const HudInput& in) {
             append(right, L"  |  ", kFaint);
             append(right, L"N " + std::to_wstring(in.particles), kMuted);
             append(right, L"  |  ", kFaint);
+            append(right, L"FISH " + std::to_wstring(in.fishCount),
+                   in.fishCount > 0 ? kText : kMuted);
+            append(right, L"  |  ", kFaint);
             append(right, L"FPS " + std::to_wstring(in.fps), kText);
         } else if (columns >= 88) {
             append(right, L"PBF", kMuted);
             append(right, L"  |  ", kFaint);
             append(right, L"N " + std::to_wstring(in.particles), kMuted);
             append(right, L"  |  ", kFaint);
+            append(right, L"FISH " + std::to_wstring(in.fishCount),
+                   in.fishCount > 0 ? kText : kMuted);
+            append(right, L"  |  ", kFaint);
             append(right, L"FPS " + std::to_wstring(in.fps), kText);
         } else {
             append(right, L"N " + std::to_wstring(in.particles), kMuted);
+            append(right, L"  |  ", kFaint);
+            append(right, L"FISH " + std::to_wstring(in.fishCount),
+                   in.fishCount > 0 ? kText : kMuted);
             append(right, L"  |  ", kFaint);
             append(right, L"FPS " + std::to_wstring(in.fps), kText);
         }
@@ -219,14 +228,19 @@ HudFrame buildHud(const HudInput& in) {
             if (columns >= 95) append(left, L"  /  真实晃动请去掉 --demo 参数", kText);
         } else if (columns >= 92) {
             append(left, L"拖动标题栏左右晃动窗口", kBright, true);
-            append(left, L"  /  惯性会推动水槽里的每一滴水", kText);
+            append(left, in.fishCount > 0 ? L"  /  水波会带着鱼群一起晃荡"
+                                          : L"  /  惯性会推动水槽里的每一滴水",
+                   kText);
         } else {
             append(left, L"拖动标题栏晃动窗口", kBright, true);
-            append(left, L"  /  水会因惯性荡起来", kText);
+            append(left, in.fishCount > 0 ? L"  /  水波带着鱼群晃荡"
+                                          : L"  /  水会因惯性荡起来",
+                   kText);
         }
 
         std::vector<TextSpan> right;
         const std::wstring pauseKey = in.paused ? L"继续" : L"暂停";
+        const std::wstring fishKey = in.fishCount > 0 ? L"捞鱼" : L"放鱼";
         if (columns >= 92) {
             append(right, L"[空格] ", kAccentSoft);
             append(right, L"轻推", kText);
@@ -234,6 +248,8 @@ HudFrame buildHud(const HudInput& in) {
             append(right, L"重置", kText);
             append(right, L"   [P] ", kAccentSoft);
             append(right, pauseKey, kText);
+            append(right, L"   [F] ", kAccentSoft);
+            append(right, fishKey, kText);
             append(right, L"   [Q] ", kAccentSoft);
             append(right, L"退出", kText);
         } else {
@@ -244,9 +260,14 @@ HudFrame buildHud(const HudInput& in) {
             }
             append(right, L"[R] ", kAccentSoft);
             append(right, L"重置", kText);
-            append(right, L"  [P] ", kAccentSoft);
+            append(right, L"  ", kText);
+            append(right, L"[P]", kAccentSoft);
             append(right, pauseKey, kText);
-            append(right, L"  [Q] ", kAccentSoft);
+            append(right, L"  ", kText);
+            append(right, L"[F]", kAccentSoft);
+            append(right, fishKey, kText);
+            append(right, L"  ", kText);
+            append(right, L"[Q]", kAccentSoft);
             append(right, L"退出", kText);
         }
         frame.footerHint = compose(left, right, columns, kFaint);

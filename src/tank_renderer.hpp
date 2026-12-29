@@ -1,6 +1,7 @@
 #pragma once
 
 #include "color.hpp"
+#include "fish.hpp"
 #include "simulation.hpp"
 
 #include <cstdint>
@@ -43,7 +44,7 @@ public:
     TankRenderer() = default;
 
     void configure(int cols, int tankRows);
-    void render(const FluidSim& sim, double timeSeconds, bool paused,
+    void render(const FluidSim& sim, const FishSchool& fish, double timeSeconds, bool paused,
                 std::vector<TankCell>& outCells) const;
 
     [[nodiscard]] const TankGeometry& geometry() const { return geometry_; }
@@ -57,6 +58,7 @@ private:
     mutable std::vector<Color> pixels_;
     mutable std::vector<float> field_;
     mutable std::vector<float> foam_;
+    mutable std::vector<float> waterCover_;
 };
 
 }  // namespace slosh

@@ -1,5 +1,7 @@
 #include "tank_renderer.hpp"
 
+#include "fish_renderer.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -91,6 +93,7 @@ void TankRenderer::configure(int cols, int tankRows) {
     pixels_.assign(count, backdropColor());
     field_.assign(count, 0.0f);
     foam_.assign(count, 0.0f);
+    waterCover_.assign(count, 0.0f);
 
     // Signed-distance geometry is defined in native pixel units. The frame is
     // 1.8 px thick with a 2.4 px corner; the simulation's inner rectangle is
@@ -232,8 +235,8 @@ void TankRenderer::configure(int cols, int tankRows) {
     }
 }
 
-void TankRenderer::render(const FluidSim& sim, double timeSeconds, bool paused,
-                          std::vector<TankCell>& outCells) const {
+void TankRenderer::render(const FluidSim& sim, const FishSchool& fish, double timeSeconds,
+                          bool paused, std::vector<TankCell>& outCells) const {
     const int nativeW = geometry_.cols;
     const int nativeH = geometry_.pixelHeight;
     const int w = nativeW * kSuperSample;
@@ -242,6 +245,7 @@ void TankRenderer::render(const FluidSim& sim, double timeSeconds, bool paused,
     pixels_ = basePixels_;
     std::fill(field_.begin(), field_.end(), 0.0f);
     std::fill(foam_.begin(), foam_.end(), 0.0f);
+    std::fill(waterCover_.begin(), waterCover_.end(), 0.0f);
 
     if (sim.width() > 0.0f && sim.height() > 0.0f && sim.width() == geometry_.worldWidth) {
         const float pixelsPerMetre =
@@ -305,10 +309,11 @@ void TankRenderer::render(const FluidSim& sim, double timeSeconds, bool paused,
         for (int y = 0; y < h; ++y) {
             for (int x = 0; x < w; ++x) {
                 const size_t idx = static_cast<size_t>(y) * w + x;
-                if (pixelType_[idx] != 2 || paused) continue;
+                if (pixelType_[idx] != 2) continue;
                 const float d = field_[idx];
                 if (d <= lowThreshold) continue;
                 const float alpha = smoothstep(lowThreshold, highThreshold, d);
+                waterCover_[idx] = alpha;
 
                 const float gx = field_[x + 1 < w ? idx + 1 : idx] -
                                  field_[x > 0 ? idx - 1 : idx];
@@ -368,6 +373,10 @@ void TankRenderer::render(const FluidSim& sim, double timeSeconds, bool paused,
             }
         }
     }
+
+    // Fish live under the surface: only paint them where there is liquid, then
+    // let glass sheen and pause dimming sit on top of the complete scene.
+    renderFishSprites(fish, geometry_, kSuperSample, waterCover_, pixels_);
 
     // Glass reflection and pause veiling sit above the liquid, below the frame.
     for (int y = 0; y < h; ++y) {

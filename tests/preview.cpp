@@ -1,6 +1,7 @@
 // Offline art-direction helper: render a tank frame (without terminal HUD) to
 // binary PPM so the half-block colours can be inspected at native resolution.
 // Build: see the command in README "Development" or run tools/build.ps1.
+#include "../src/fish.hpp"
 #include "../src/simulation.hpp"
 #include "../src/tank_renderer.hpp"
 
@@ -16,7 +17,7 @@ using namespace slosh;
 
 int main(int argc, char** argv) {
     if (argc < 5) {
-        std::fprintf(stderr, "usage: preview out.ppm cols tankRows scenario [seconds]\n");
+        std::fprintf(stderr, "usage: preview out.ppm cols tankRows scenario [seconds] [fishCount]\n");
         return 2;
     }
     const char* path = argv[1];
@@ -24,6 +25,8 @@ int main(int argc, char** argv) {
     const int rows = std::atoi(argv[3]);
     const std::string scenario = argv[4];
     const float seconds = argc > 5 ? static_cast<float>(std::atof(argv[5])) : 0.45f;
+    const int autoFish = std::clamp(static_cast<int>(std::lround(cols / 15.0)), 5, 14);
+    const int fishCount = argc > 6 ? std::clamp(std::atoi(argv[6]), 0, 32) : autoFish;
     if (cols < 40 || rows < 8) return 2;
 
     const TankGeometry geo = makeTankGeometry(cols, rows);
@@ -31,14 +34,24 @@ int main(int argc, char** argv) {
     const int targetN = std::clamp(static_cast<int>(std::lround(cols * rows * 0.36f)), 700, 1500);
     sim.reset(geo.worldWidth, geo.worldHeight, targetN, 0.52f);
     const float dt = 1.0f / 240.0f;
-    auto advance = [&](float secs, float ax, float ay = 0.0f) {
+    auto advanceSim = [&](float secs, float ax, float ay = 0.0f) {
         const int count = static_cast<int>(std::lround(secs * 240.0f));
         for (int i = 0; i < count; ++i) sim.step(dt, {ax, -9.81f + ay});
     };
-    advance(1.25f, 0.0f);
+    advanceSim(1.25f, 0.0f);
+    FishSchool fish;
+    fish.reset(sim, fishCount);
     float time = 0.0f;
+    auto advance = [&](float secs, float ax, float ay = 0.0f) {
+        const int count = static_cast<int>(std::lround(secs * 240.0f));
+        for (int i = 0; i < count; ++i) {
+            sim.step(dt, {ax, -9.81f + ay});
+            fish.step(dt, sim, {ax, -9.81f + ay});
+            time += dt;
+        }
+    };
     if (scenario == "calm") {
-        // already settled
+        advance(seconds, 0.0f);
     } else if (scenario == "pulse") {
         advance(0.14f, -16.0f);
         advance(seconds, 0.0f);
@@ -50,6 +63,7 @@ int main(int argc, char** argv) {
             const float env = std::sin(3.14159265f * t / 2.6f);
             const float ax = 26.0f * env * std::sin(2.0f * 3.14159265f * 1.65f * t);
             sim.step(dt, {ax, -9.81f});
+            fish.step(dt, sim, {ax, -9.81f});
             time += dt;
         }
     } else if (scenario == "kick") {
@@ -65,7 +79,7 @@ int main(int argc, char** argv) {
     TankRenderer renderer;
     renderer.configure(cols, rows);
     std::vector<TankCell> cells;
-    renderer.render(sim, time, false, cells);
+    renderer.render(sim, fish, time, false, cells);
 
     const int width = cols;
     const int height = rows * 2;
@@ -86,8 +100,10 @@ int main(int argc, char** argv) {
     }
 
     const FluidStats s = sim.stats();
-    std::printf("%s: %dx%d cells -> %dx%d px, n=%d comX=%.3f rms=%.3f vmax=%.3f density=%.3f/%.3f\n",
-                scenario.c_str(), cols, rows, width, height, sim.particleCount(), s.centerOfMassX,
-                s.rmsSpeed, s.maxSpeed, s.meanDensityRatio, s.maxDensityRatio);
+    std::printf("%s: %dx%d cells -> %dx%d px, n=%d fish=%d comX=%.3f rms=%.3f vmax=%.3f "
+                "density=%.3f/%.3f\n",
+                scenario.c_str(), cols, rows, width, height, sim.particleCount(), fish.count(),
+                s.centerOfMassX, s.rmsSpeed, s.maxSpeed, s.meanDensityRatio,
+                s.maxDensityRatio);
     return 0;
 }
